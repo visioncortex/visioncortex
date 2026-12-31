@@ -315,17 +315,16 @@ where
     }
 
     pub fn progress(&self) -> u32 {
-        match self.stage {
-            1 => {
-                50 * self.iteration / self.cluster_indices.len() as u32
-            },
-            2 => {
-                50 + 50 * self.iteration / self.cluster_areas.len() as u32
-            },
-            _ => {
-                100
-            }
+        let (base, total) = match self.stage {
+            1 => (0, self.cluster_indices.len()),
+            2 => (50, self.cluster_areas.len()),
+            _ => return 100,
+        };
+        // An empty image or a fully discarded key color leaves no work to do.
+        if total == 0 {
+            return 100;
         }
+        base + (50 * u64::from(self.iteration) / total as u64) as u32
     }
 
     fn stage_1(&mut self) -> bool {

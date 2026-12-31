@@ -3,7 +3,7 @@
 //! The crate has no image decoder, so fixtures are generated from a small LCG:
 //! deterministic, reproducible, and cheap to keep in the repo.
 
-use visioncortex::color_clusters::{Clusters, Runner, RunnerConfig, HIERARCHICAL_MAX};
+use visioncortex::color_clusters::{Clusters, KeyingAction, Runner, RunnerConfig, HIERARCHICAL_MAX};
 use visioncortex::{Color, ColorImage};
 
 fn lcg(state: &mut u64) -> u32 {
@@ -55,6 +55,56 @@ fn merged_away_clusters_do_not_reach_output() {
     let clusters = Runner::new(diagonal_config(15, 15, 6), image).run();
     assert!(clusters.output_len() > 0);
     assert_output_usable(&clusters);
+}
+
+#[test]
+fn progress_without_pixels() {
+    let mut builder = Runner::default().start();
+    assert_eq!(builder.progress(), 100);
+    while !builder.tick() {
+        assert_eq!(builder.progress(), 100);
+    }
+    assert_eq!(builder.result().output_len(), 0);
+}
+
+#[test]
+fn progress_when_every_pixel_is_discarded() {
+    let key = Color::new_rgba(255, 0, 0, 0);
+    let mut image = ColorImage::new_w_h(1, 1);
+    image.set_pixel(0, 0, &key);
+    let config = RunnerConfig {
+        key_color: key,
+        keying_action: KeyingAction::Discard,
+        ..RunnerConfig::default()
+    };
+    let mut builder = Runner::new(config, image).start();
+    assert_eq!(builder.progress(), 0);
+    while !builder.tick() {
+        assert_eq!(builder.progress(), 100);
+    }
+    assert_eq!(builder.result().output_len(), 0);
+}
+
+#[test]
+fn progress_with_pixels_and_clusters() {
+    let config = RunnerConfig {
+        batch_size: 1,
+        ..RunnerConfig::default()
+    };
+    let image = ColorImage {
+        pixels: vec![255; 8],
+        width: 2,
+        height: 1,
+    };
+    let mut builder = Runner::new(config, image).start();
+    assert_eq!(builder.progress(), 0);
+    assert!(!builder.tick());
+    assert_eq!(builder.progress(), 25);
+    assert!(!builder.tick());
+    assert_eq!(builder.progress(), 50);
+    while !builder.tick() {}
+    assert_eq!(builder.progress(), 100);
+    assert_eq!(builder.result().output_len(), 1);
 }
 
 /// The same path over a corpus, so a recurrence has to break more than one
